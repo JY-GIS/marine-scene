@@ -1,0 +1,8 @@
+{
+  "name": "webgpu-coastal-water",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js"
+  }
+}

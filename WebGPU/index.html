@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b2336">
+    <title>海湾水面 · WebGPU</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body data-state="loading">
+    <main aria-label="实时三维海湾">
+      <canvas id="scene" aria-label="可交互的海湾三维场景" tabindex="0"></canvas>
+      <div class="shade" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <div class="identity">
+          <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div>
+            <h1>海湾水面</h1>
+            <p>WebGPU <span>·</span> 实时渲染</p>
+          </div>
+        </div>
+        <div class="tools" data-when-ready>
+          <button id="fullscreen" class="glass tool" type="button" aria-label="全屏" title="全屏"><i class="fullscreen-icon" aria-hidden="true"></i></button>
+          <button id="settings-toggle" class="glass tool settings-button" type="button" aria-expanded="false" aria-controls="settings"><i aria-hidden="true"></i><span>设置</span></button>
+        </div>
+      </header>
+
+      <aside id="settings" class="glass settings" aria-label="渲染设置" hidden>
+        <label for="wind">风力 <output id="wind-value" for="wind">58%</output></label>
+        <input id="wind" type="range" min="0" max="100" value="58">
+        <label for="waves">涌浪 <output id="waves-value" for="waves">66%</output></label>
+        <input id="waves" type="range" min="0" max="100" value="66">
+        <label for="clouds">云量 <output id="clouds-value" for="clouds">61%</output></label>
+        <input id="clouds" type="range" min="0" max="100" value="61">
+        <div class="settings-footer">
+          <label for="quality">画质</label>
+          <select id="quality">
+            <option value="low">流畅</option>
+            <option value="standard" selected>标准</option>
+            <option value="high">高清</option>
+          </select>
+          <button id="reset-settings" type="button">重置</button>
+        </div>
+      </aside>
+
+      <div class="status glass" role="status" id="status">
+        <p id="status-title">正在生成海岸与水面…</p>
+        <p id="status-detail" hidden></p>
+        <button id="retry" type="button" hidden>重新加载</button>
+      </div>
+
+      <footer class="dock-wrap" data-when-ready>
+        <span id="elevation" class="elevation" aria-label="相机相对海面高度"><i aria-hidden="true"></i><span id="elevation-value">77.0 m</span></span>
+        <nav class="glass dock" aria-label="镜头切换">
+          <button type="button" data-view="bay" aria-pressed="true">海湾</button>
+          <button type="button" data-view="surface" aria-pressed="false">贴海</button>
+          <button type="button" data-view="shore" aria-pressed="false">浅滩</button>
+          <button type="button" data-view="waterline" aria-pressed="false">水线</button>
+          <button type="button" data-view="dive" aria-pressed="false">潜水</button>
+          <button type="button" class="tour" id="tour" aria-pressed="false"><i aria-hidden="true"></i><span>巡游</span></button>
+        </nav>
+        <span class="hint">拖动视角 <b>·</b> 滚轮推进 <b>·</b> WASD 移动 <b>·</b> Q / E 升降</span>
+      </footer>
+    </main>
+  </body>
+</html>
