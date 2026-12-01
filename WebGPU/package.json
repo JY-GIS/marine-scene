@@ -1,8 +1,11 @@
 {
-  "name": "webgpu-coastal-water",
+  "name": "cesium-coastal-water",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node server.js"
+  },
+  "dependencies": {
+    "cesium": "1.146.0"
   }
 }

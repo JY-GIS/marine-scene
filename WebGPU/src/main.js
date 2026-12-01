@@ -1,10 +1,10 @@
-import { clamp, direction, distance, interpolatePose, pose, presets } from './camera.js';
-import { createRenderer } from './renderer.js';
+import { clamp, direction, flightPath, flightPose, pose, presets } from './camera.js';
+import { createRenderer } from './cesium-renderer.js';
 import { terrainHeight } from './terrain.js';
-import { sampleWaterHeight } from './water-shader.js';
+import { sampleWaterHeight } from './water-glsl.js';
 
 const byId = id => document.getElementById(id);
-const canvas = byId('scene');
+const viewport = byId('scene');
 const viewButtons = [...document.querySelectorAll('[data-view]')];
 const tourButton = byId('tour');
 const elevation = byId('elevation-value');
@@ -35,12 +35,10 @@ function selectView(view) {
 }
 
 function flyTo(view, time) {
-  const to = pose(presets[view]);
-  const length = distance(camera.eye, to.eye);
-  const duration = reducedMotion.matches ? 140 : clamp(1150 + length * 3.8, 1250, 3250);
-  animation = { from: camera, to, start: time, duration };
+  const route = flightPath(camera, pose(presets[view]), reducedMotion.matches);
+  animation = { ...route, start: time };
   selectView(view);
-  return duration;
+  return route.duration;
 }
 
 function stopTour() {
@@ -111,13 +109,13 @@ document.addEventListener('fullscreenchange', () => {
   fullscreenButton.setAttribute('aria-label', label);
 });
 
-canvas.addEventListener('pointerdown', event => {
-  if (!renderer || drag || event.button !== 0) return;
-  canvas.setPointerCapture(event.pointerId);
-  canvas.focus({ preventScroll: true });
+viewport.addEventListener('pointerdown', event => {
+  if (event.target !== renderer?.canvas || drag || event.button !== 0) return;
+  viewport.setPointerCapture(event.pointerId);
+  renderer.canvas.focus({ preventScroll: true });
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
 });
-canvas.addEventListener('pointermove', event => {
+viewport.addEventListener('pointermove', event => {
   if (drag?.id !== event.pointerId) return;
   interruptCamera();
   camera.yaw -= (event.clientX - drag.x) * 0.004;
@@ -126,21 +124,21 @@ canvas.addEventListener('pointermove', event => {
   drag.y = event.clientY;
 });
 for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  canvas.addEventListener(eventName, event => { if (drag?.id === event.pointerId) drag = null; });
+  viewport.addEventListener(eventName, event => { if (drag?.id === event.pointerId) drag = null; });
 }
 
 function boundCamera() {
   const [x, y, z] = camera.eye;
   const east = clamp(x, -960, 960);
-  const north = clamp(z, -545, 1080);
-  camera.eye = [east, clamp(y, terrainHeight(east, north) + 0.65, 680), north];
+  const south = clamp(z, -545, 1080);
+  camera.eye = [east, clamp(y, terrainHeight(east, south) + 0.65, 680), south];
 }
 
-canvas.addEventListener('wheel', event => {
-  if (!renderer) return;
+viewport.addEventListener('wheel', event => {
+  if (event.target !== renderer?.canvas) return;
   event.preventDefault();
   interruptCamera();
-  const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
+  const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
   const travel = clamp(-pixels, -180, 180) * clamp(Math.abs(camera.eye[1]) * 0.005, 0.045, 1.2);
   const forward = direction(camera.yaw, camera.pitch);
   camera.eye = camera.eye.map((coordinate, index) => coordinate + forward[index] * travel);
@@ -201,25 +199,25 @@ function frame(timestamp) {
       else stopTour();
     }
     if (animation) {
-      const fraction = clamp((timestamp - animation.start) / animation.duration, 0, 1);
-      camera = interpolatePose(animation.from, animation.to, fraction * fraction * (3 - 2 * fraction));
+      const elapsed = timestamp - animation.start;
+      camera = flightPose(animation, elapsed);
       boundCamera();
-      if (fraction === 1) animation = null;
+      if (elapsed >= animation.duration) animation = null;
     }
     moveWithKeyboard(delta);
     const time = (timestamp - firstFrame) / 1000;
     waterlineWeight += (Number(activeView === 'waterline') - waterlineWeight) * (1 - Math.exp(-delta * 8));
     const [x, y, z] = camera.eye;
-    const tide = sampleWaterHeight(x, z, time, settings.wind, settings.waves);
-    const viewCamera = { ...camera, eye: [x, y + tide * waterlineWeight, z] };
+    const localWave = sampleWaterHeight(x, z, time, settings.wind, settings.waves);
+    const viewCamera = { ...camera, eye: [x, y + localWave * waterlineWeight, z] };
     const height = `${viewCamera.eye[1].toFixed(1)} m`;
     if (height !== lastElevation) {
       elevation.textContent = height;
       lastElevation = height;
     }
-    renderer.render(viewCamera, settings, time);
-    if (document.body.dataset.state === 'loading') document.body.dataset.state = 'ready';
-    if (document.body.dataset.state === 'ready') frameId = requestAnimationFrame(frame);
+    const ready = renderer.render(viewCamera, settings, time);
+    if (ready && document.body.dataset.state === 'loading') document.body.dataset.state = 'ready';
+    if (document.body.dataset.state !== 'error') frameId = requestAnimationFrame(frame);
   } catch (error) {
     displayError(error);
   }
@@ -232,7 +230,7 @@ window.addEventListener('pagehide', event => {
 });
 
 try {
-  renderer = await createRenderer(canvas, displayError);
+  renderer = createRenderer(viewport, displayError);
   if (document.body.dataset.state === 'error') renderer.dispose();
   else frameId = requestAnimationFrame(frame);
 } catch (error) {

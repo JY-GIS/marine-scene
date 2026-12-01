@@ -4,14 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b2336">
-    <title>海湾水面 · WebGPU</title>
+    <title>海湾水面 · CesiumJS</title>
     <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./cesium/Widgets/widgets.css">
     <link rel="stylesheet" href="./style.css">
+    <script>globalThis.CESIUM_BASE_URL = './cesium/';</script>
+    <script defer src="./cesium/Cesium.js"></script>
     <script type="module" src="./src/main.js"></script>
   </head>
   <body data-state="loading">
     <main aria-label="实时三维海湾">
-      <canvas id="scene" aria-label="可交互的海湾三维场景" tabindex="0"></canvas>
+      <div id="scene" aria-label="可交互的海湾三维场景"></div>
       <div class="shade" aria-hidden="true"></div>
 
       <header class="topbar">
@@ -19,7 +22,7 @@
           <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
           <div>
             <h1>海湾水面</h1>
-            <p>WebGPU <span>·</span> 实时渲染</p>
+            <p>CesiumJS <span>·</span> WebGL2</p>
           </div>
         </div>
         <div class="tools" data-when-ready>

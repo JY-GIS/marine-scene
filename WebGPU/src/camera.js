@@ -1,5 +1,3 @@
-const radians = Math.PI / 180;
-
 export const presets = {
   bay: { eye: [35, 77, 487], target: [-10, 70, -138] },
   surface: { eye: [21, 2.55, -73], target: [-148, 22, 28] },
@@ -9,8 +7,7 @@ export const presets = {
 };
 
 export const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-export const mix = (start, end, fraction) => start + (end - start) * fraction;
-export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const mix = (start, end, fraction) => start + (end - start) * fraction;
 
 export function direction(yaw, pitch) {
   const horizontal = Math.cos(pitch);
@@ -22,7 +19,7 @@ export function pose({ eye, target }) {
   return { eye: [...eye], yaw: Math.atan2(x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) };
 }
 
-export function interpolatePose(from, to, amount) {
+function interpolatePose(from, to, amount) {
   const deltaYaw = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
   return {
     eye: from.eye.map((coordinate, index) => mix(coordinate, to.eye[index], amount)),
@@ -31,57 +28,35 @@ export function interpolatePose(from, to, amount) {
   };
 }
 
-function multiply(left, right) {
-  const result = new Float32Array(16);
-  for (let column = 0; column < 4; column++) {
-    for (let row = 0; row < 4; row++) {
-      for (let index = 0; index < 4; index++) {
-        result[column * 4 + row] += left[index * 4 + row] * right[column * 4 + index];
-      }
-    }
+export function flightPath(from, to, reducedMotion) {
+  const poses = [from];
+  const [low, high] = [from.eye[1], to.eye[1]].sort((a, b) => a - b);
+  if (low < 1.0 && high > 4.0) {
+    // Reach shallow open water first, then take the final low leg across the surface.
+    const approach = pose(presets.waterline);
+    approach.eye[1] = 1.8;
+    poses.push(approach);
   }
-  return result;
+  poses.push(to);
+
+  let duration = 0;
+  const legs = poses.slice(1).map((end, index) => {
+    const start = poses[index];
+    const metres = Math.hypot(...start.eye.map((coordinate, axis) => coordinate - end.eye[axis]));
+    const crossing = Math.min(start.eye[1], end.eye[1]) < 1.0 && Math.max(start.eye[1], end.eye[1]) <= 4.0;
+    const length = crossing
+      ? (reducedMotion ? 600 : clamp(1550 + metres * 13, 1550, 2350))
+      : (reducedMotion ? 140 : clamp(1150 + metres * 3.8, 1250, 3250));
+    const leg = { start, end, begin: duration, duration: length };
+    duration += length;
+    return leg;
+  });
+  return { legs, duration };
 }
 
-export function cameraMatrices(camera, aspect) {
-  const { eye, yaw, pitch } = camera;
-  const forward = direction(yaw, pitch);
-  const right = [Math.cos(yaw), 0, Math.sin(yaw)];
-  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
-  const dotEye = (axis) => axis[0] * eye[0] + axis[1] * eye[1] + axis[2] * eye[2];
-  const view = [
-    right[0], up[0], -forward[0], 0,
-    right[1], up[1], -forward[1], 0,
-    right[2], up[2], -forward[2], 0,
-    -dotEye(right), -dotEye(up), dotEye(forward), 1,
-  ];
-  const inverseView = [...right, 0, ...up, 0, ...forward.map(value => -value), 0, ...eye, 1];
-
-  const focal = 1 / Math.tan((aspect < 1 ? 68 : 54) * radians / 2);
-  const near = 0.14;
-  const far = 3650;
-  const a = far / (near - far);
-  const b = near * a;
-  const projection = [
-    focal / aspect, 0, 0, 0,
-    0, focal, 0, 0,
-    0, 0, a, -1,
-    0, 0, b, 0,
-  ];
-  const inverseProjection = [
-    aspect / focal, 0, 0, 0,
-    0, 1 / focal, 0, 0,
-    0, 0, 0, 1 / b,
-    0, 0, -1, a / b,
-  ];
-
-  const viewProjection = multiply(projection, view);
-  const inverseViewProjection = multiply(inverseView, inverseProjection);
-  const reflectionProjection = viewProjection.slice();
-  const inverseReflectionProjection = inverseViewProjection.slice();
-  for (let index = 0; index < 4; index++) {
-    reflectionProjection[4 + index] *= -1;
-    inverseReflectionProjection[index * 4 + 1] *= -1;
-  }
-  return { viewProjection, inverseViewProjection, reflectionProjection, inverseReflectionProjection };
+export function flightPose({ legs, duration }, elapsed) {
+  if (elapsed >= duration) return legs.at(-1).end;
+  const leg = legs.find(segment => elapsed < segment.begin + segment.duration);
+  const fraction = clamp((elapsed - leg.begin) / leg.duration, 0, 1);
+  return interpolatePose(leg.start, leg.end, fraction * fraction * (3 - 2 * fraction));
 }
